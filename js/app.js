@@ -1,7 +1,7 @@
 import { ApiClient } from './api-client.js';
 import { CommandController } from './command-controller.js';
 import { commands, labels, origins, tuning, vehicleId, wsUrl } from './config.js';
-import { createNeutral, fresh, interpretOrientation, relativeOrientation, smoothOrientation, validOrientation } from './orientation-engine.js';
+import { createNeutral, fresh, interpretOrientation, relativeOrientation, smoothRelative, validOrientation } from './orientation-engine.js';
 import { SensorManager } from './sensor-manager.js';
 import { recognizeShake, shakeState, verticalAcceleration } from './shake-engine.js';
 import { UI } from './ui.js';
@@ -167,7 +167,7 @@ class SensorControlApp {
   calibrate() {
     if (!['real', 'sim'].includes(this.source)) return;
     this.release('Calibración');
-    this.neutral = null;
+    this.neutral = this.filtered = null;
     this.shake = shakeState();
     this.shakeBusy = false;
     this.shakeCommand = null;
@@ -180,28 +180,26 @@ class SensorControlApp {
     if (this.sensorScreen !== null && sample.screen !== this.sensorScreen) this.changeOrientation(sample.screen);
     this.sensorScreen = sample.screen;
     this.orientation = validOrientation(sample) ? sample : null;
-    this.filtered = smoothOrientation(this.filtered, sample);
+    this.filtered = smoothRelative(this.filtered, relativeOrientation(this.orientation, this.neutral));
     if (!this.orientation) {
+      if (this.calibration) this.calibration.samples.length = 0;
       if (this.controller.armed) this.release('Orientación inválida');
       return;
     }
     if (!this.calibration) return;
     const samples = this.calibration.samples;
-    const first = samples[0];
-    if (first && Math.max(Math.abs(sample.beta - first.beta), Math.abs(sample.gamma - first.gamma)) > tuning.calibrationSpread)
-      samples.length = 0;
+    if (!fresh(samples.at(-1), sample.at)) samples.length = 0;
     samples.push(sample);
+    while (samples.length > 4 && sample.at - samples[1].at >= tuning.calibrationMs) samples.shift();
     const stable = createNeutral(samples);
     if (stable) {
       this.neutral = stable;
       this.calibration = null;
-      this.filtered = sample;
+      this.filtered = relativeOrientation(sample, stable);
       this.ui.notice(this.source === 'sim' ? 'Simulador calibrado. Mantén Espacio y usa las flechas.'
         : 'Calibración lista. ' + (this.controller.mode === 'aws'
           ? this.driveMessage() : 'Desde neutral, mantén el control para mover.'));
       this.ui.addLog('Posición neutral calibrada.');
-    } else if (samples.length > 6 && sample.at - samples[0].at > tuning.calibrationMs * 1.5) {
-      samples.shift();
     }
   }
 
@@ -246,7 +244,7 @@ class SensorControlApp {
       this.ui.notice('No se detectó una postura estable. Acerca el teléfono a neutral y pulsa Calibrar.');
     }
     if (!fresh(this.orientation, now) && this.controller.armed) this.release('Se perdieron las lecturas del sensor');
-    const relative = fresh(this.filtered, now) ? relativeOrientation(this.filtered, this.neutral) : null;
+    const relative = fresh(this.filtered, now) ? this.filtered : null;
     const motionFresh = fresh(this.motion?.linear, now) || fresh(this.motion?.gravity, now);
     if (this.shakeBusy && !motionFresh) {
       this.shakeBusy = false;

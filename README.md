@@ -26,7 +26,7 @@ Para servir el frontend estático localmente, ejecuta `py servir.py` en la raíz
 | Neutral, soltar, Escape o Detener | `DETENER` | 9 |
 | Rotación relativa izquierda / derecha | Actualiza la brújula. La unidad carece de giro de cabina | — |
 
-El filtro angular usa una constante de 120 ms. La inclinación entra a 20°, sale a 13° y debe mantenerse 300 ms. La rotación se reconoce a 28°. Para armar, vuelve a ±8° durante al menos 220 ms. La calibración promedia una postura estable durante 520 ms. El movimiento se cancela si la orientación tiene más de 450 ms de antigüedad o si hay conflicto.
+La calibración toma como referencia la vertical respecto a la pantalla durante 520 ms. El filtro de inclinación relativa usa una constante de 140 ms. Un movimiento requiere 25° y 360 ms de estabilidad, y se detiene al bajar de 16°. Para armar, vuelve a ±10° durante al menos 220 ms. El rumbo se reconoce a 28° y solo se muestra en la brújula. Si las dos inclinaciones superan su umbral y se llevan menos de 8°, la app se desarma por conflicto. También se desarma si la lectura supera 450 ms de antigüedad.
 
 Las sacudidas usan aceleración lineal en m/s² proyectada al eje vertical del mundo. Requieren una primera fase de 7.2 m/s² y frenado contrario de 3.2 m/s² en 100–300 ms. Hay un bloqueo de 950 ms y pulso local de 500 ms. Si solo llega aceleración con gravedad se muestra en el tablero y se usan los botones para la caja. Las lecturas y la rotación se procesan en el navegador. Consulta las referencias de [orientación](https://developer.mozilla.org/en-US/docs/Web/API/DeviceOrientationEvent) y [movimiento](https://developer.mozilla.org/en-US/docs/Web/API/DeviceMotionEvent).
 

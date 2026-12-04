@@ -8,10 +8,10 @@ export const origins = new Set([
 ]);
 
 export const tuning = Object.freeze({
-  tiltEnter: 20, tiltExit: 13,
-  yawEnter: 28, yawExit: 19,
-  neutral: 8, stableMs: 300, neutralMs: 220,
-  filterMs: 120, staleMs: 450, calibrationMs: 520, calibrationSpread: 3.5,
+  tiltEnter: 25, tiltExit: 16, axisLead: 8,
+  yawEnter: 28,
+  neutral: 10, stableMs: 360, neutralMs: 220,
+  filterMs: 140, staleMs: 450, calibrationMs: 520, calibrationSpread: 3.5,
   shakeStart: 7.2, shakeBrake: 3.2, shakeMinMs: 100, shakeMaxMs: 300,
   shakeLockMs: 950, pulseMs: 500
 });

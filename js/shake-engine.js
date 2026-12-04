@@ -1,17 +1,12 @@
 import { commands, tuning } from './config.js';
-import { fresh, validOrientation } from './orientation-engine.js';
+import { fresh, validOrientation, verticalAxis } from './orientation-engine.js';
 
 export const shakeState = () => ({ phase: 0, started: 0, until: 0 });
-const rad = Math.PI / 180;
-
-// DeviceOrientation emplea rotaciones intrínsecas Z-X'-Y''. Esta es la fila Z.
 export function verticalAcceleration(vector, orientation, config = tuning) {
   if (![vector?.x, vector?.y, vector?.z].every(Number.isFinite)
       || !validOrientation(orientation) || !fresh(orientation, vector.at, config)) return null;
-  const beta = orientation.beta * rad;
-  const gamma = orientation.gamma * rad;
-  return -Math.cos(beta) * Math.sin(gamma) * vector.x
-    + Math.sin(beta) * vector.y + Math.cos(beta) * Math.cos(gamma) * vector.z;
+  const { x, y, z } = verticalAxis(orientation);
+  return x * vector.x + y * vector.y + z * vector.z;
 }
 
 export function recognizeShake(state, value, now, config = tuning) {

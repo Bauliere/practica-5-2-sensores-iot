@@ -4,6 +4,7 @@ const text = (node, value) => {
   if (node.textContent !== value) node.textContent = value;
 };
 const degrees = value => Number.isFinite(value) ? Math.round(value) + '°' : '—';
+const displayTilt = (value = 0) => Math.abs(value) <= 2 ? '0deg' : Math.max(-44, Math.min(44, value)) + 'deg';
 const number = value => Number.isFinite(value) ? value.toFixed(1) : '—';
 const names = { LOCAL: 'Local · desarmado', DESARMADO: 'Desarmado', ARMADO: 'Armado', ENVIANDO: 'Enviando', ERROR: 'Error' };
 const logSize = 4;
@@ -52,8 +53,8 @@ export class UI {
     for (const axis of ['x', 'y', 'z']) text(this.byId('a' + axis), number(measure?.[axis]));
     text(this.byId('heading'), degrees(relative?.yaw));
     this.compass.style.setProperty('--heading', -(relative?.yaw ?? 0) + 'deg');
-    this.phone.style.setProperty('--pitch', Math.max(-44, Math.min(44, relative?.pitch ?? 0)) + 'deg');
-    this.phone.style.setProperty('--roll', Math.max(-44, Math.min(44, relative?.roll ?? 0)) + 'deg');
+    this.phone.style.setProperty('--pitch', displayTilt(relative?.pitch));
+    this.phone.style.setProperty('--roll', displayTilt(relative?.roll));
   }
   gesture(candidate) {
     const name = candidate.label ?? labels[candidate.name] ?? 'Posición neutral';

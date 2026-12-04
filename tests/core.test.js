@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { commands, tuning } from '../js/config.js';
-import { angleDifference, createNeutral, fresh, interpretOrientation, relativeOrientation, smoothOrientation } from '../js/orientation-engine.js';
+import { angleDifference, createNeutral, fresh, interpretOrientation, relativeOrientation, smoothRelative } from '../js/orientation-engine.js';
 import { recognizeShake, shakeState, verticalAcceleration } from '../js/shake-engine.js';
 import { CommandController } from '../js/command-controller.js';
 import { ApiClient } from '../js/api-client.js';
@@ -10,6 +10,8 @@ import { SensorManager } from '../js/sensor-manager.js';
 import { attemptConfirmedStop } from '../js/remote-stop.js';
 
 const sample = (at, extra = {}) => ({ at, beta: 35, gamma: 5, alpha: 359, screen: 0, ...extra });
+const calibrateAt = (pose, changes = []) =>
+  createNeutral([0, 220, 400, 580].map((at, index) => sample(at, { ...pose, ...changes[index] })));
 const idle = { kind: 'idle', neutral: true };
 const moving = name => ({ kind: 'movement', neutral: false, name });
 const settles = () => new Promise(resolve => setImmediate(resolve));
@@ -21,23 +23,58 @@ test('calibración circular, muestras nulas, obsoletas e inclinación estable', 
   assert.equal(angleDifference(359, 0), -1);
   assert.ok(Math.abs(relativeOrientation(sample(630), neutral).yaw) < 1);
   assert.equal(fresh(sample(0), tuning.staleMs + 1), false);
-  assert.equal(smoothOrientation(sample(0), sample(32, { beta: null })), null);
+  assert.equal(smoothRelative(relativeOrientation(sample(0), neutral), relativeOrientation(sample(32, { beta: null }), neutral)), null);
   assert.equal(relativeOrientation(sample(620, { screen: 90 }), neutral), null);
   assert.equal(createNeutral([sample(0), sample(220, { gamma: 28 }), sample(400), sample(580)]), null);
   assert.equal(createNeutral([sample(0), sample(220, { screen: 90 }), sample(400), sample(580)]), null);
 });
 
 test('ejes de pantalla, tolerancia, histéresis y conflictos', () => {
-  const zero = sample(0, { screen: 90 });
-  const rel = relativeOrientation(sample(40, { screen: 90, gamma: -20 }), zero);
-  assert.ok(Math.abs(rel.pitch + 25) < 0.001);
-  assert.equal(interpretOrientation(rel).name, commands.forward);
-  assert.equal(interpretOrientation({ pitch: -16, roll: 0, yaw: 0 }).kind, 'idle');
-  assert.equal(interpretOrientation({ pitch: 15, roll: 0, yaw: 0 }, commands.reverse).name, commands.reverse);
+  for (const screen of [90, 270]) {
+    const pose = { beta: 0, gamma: 0, screen };
+    const zero = calibrateAt(pose);
+    const forward = relativeOrientation(sample(620, { ...pose, gamma: screen === 90 ? -30 : 30 }), zero);
+    const right = relativeOrientation(sample(630, { ...pose, beta: screen === 90 ? -30 : 30 }), zero);
+    assert.equal(interpretOrientation(forward).name, commands.forward);
+    assert.equal(interpretOrientation(right).name, commands.right);
+  }
+  assert.equal(interpretOrientation({ pitch: -24, roll: 0, yaw: 0 }).kind, 'idle');
+  assert.equal(interpretOrientation({ pitch: 17, roll: 0, yaw: 0 }, commands.reverse).name, commands.reverse);
   assert.equal(interpretOrientation({ pitch: 0, roll: -26, yaw: null }).name, commands.left);
   assert.equal(interpretOrientation({ pitch: 0, roll: 26, yaw: null }).name, commands.right);
-  assert.equal(interpretOrientation({ pitch: 24, roll: 24, yaw: 0 }).kind, 'conflict');
-  assert.equal(interpretOrientation({ pitch: 0, roll: 0, yaw: 32 }).kind, 'unsupported');
+  assert.equal(interpretOrientation({ pitch: 29, roll: 28, yaw: 0 }).kind, 'conflict');
+  assert.equal(interpretOrientation({ pitch: -38, roll: 28, yaw: 45 }).name, commands.forward);
+  assert.deepEqual(interpretOrientation({ pitch: 0, roll: 0, yaw: 32 }), {
+    kind: 'unsupported', neutral: true, label: 'Rotar a la izquierda'
+  });
+});
+
+test('cerca de la vertical, los saltos de ángulos crudos no causan giros ni conflictos', () => {
+  const pose = { beta: 92, gamma: 68, alpha: 182 };
+  const jump = { beta: 90, gamma: -50, alpha: 300 };
+  const neutral = calibrateAt(pose, [null, jump, jump]);
+  assert.ok(neutral);
+  const before = relativeOrientation(sample(600, pose), neutral);
+  const after = smoothRelative(before, relativeOrientation(sample(640, jump), neutral));
+  assert.equal(interpretOrientation(after).neutral, true);
+  assert.ok(Math.abs(after.yaw) < 1);
+  const small = relativeOrientation(sample(650, { beta: 69, gamma: -6, alpha: 308 }), neutral);
+  assert.equal(interpretOrientation(small).label, 'Dentro de la zona muerta');
+  const forward = relativeOrientation(sample(660, { beta: 60, gamma: 5, alpha: 320 }), neutral);
+  assert.equal(interpretOrientation(forward).name, commands.forward);
+  const left = relativeOrientation(sample(680, { beta: 58, gamma: -90, alpha: null }), neutral);
+  assert.equal(interpretOrientation(left).name, commands.left);
+  const right = relativeOrientation(sample(700, { beta: 58, gamma: 90, alpha: null }), neutral);
+  assert.equal(interpretOrientation(right).name, commands.right);
+});
+
+test('la inclinación funciona con rumbo ausente o inestable', () => {
+  const pose = { beta: 0, gamma: 0, alpha: null };
+  const neutral = calibrateAt(pose, [{ alpha: 0 }, { alpha: 120 }, { alpha: 240 }]);
+  assert.ok(neutral);
+  const relative = relativeOrientation(sample(620, { ...pose, beta: 30, alpha: 45 }), neutral);
+  assert.equal(relative.yaw, null);
+  assert.equal(interpretOrientation(relative).name, commands.reverse);
 });
 
 test('proyección al eje vertical y sacudida con frenado y bloqueo', () => {
@@ -74,7 +111,7 @@ test('requiere neutral, deduplica y detiene antes de rearmar', async () => {
   controller.update(idle, 1300);
   controller.update(idle, 1540);
   controller.update(moving(commands.left), 1560);
-  controller.update(moving(commands.left), 1870);
+  controller.update(moving(commands.left), 1560 + tuning.stableMs);
   await settles();
   assert.deepEqual(calls, [commands.forward, commands.stop, commands.left]);
   controller.disarm('Soltar');
@@ -113,7 +150,7 @@ test('STOP invalida una respuesta tardía y no reintenta órdenes', async () => 
   ctl.update(idle, 0);
   ctl.arm(250);
   ctl.update(moving(commands.forward), 280);
-  ctl.update(moving(commands.forward), 600);
+  ctl.update(moving(commands.forward), 280 + tuning.stableMs);
   await settles();
   await ctl.disarm('Se perdió WSS');
   late({ status: 200 });
