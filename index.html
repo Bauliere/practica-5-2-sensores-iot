@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta name="theme-color" content="#101210">
+  <title>Sensores IoT · Control por inclinación</title>
+  <link rel="icon" href="./assets/favicon.ico" sizes="any">
+  <link rel="stylesheet" href="./assets/vendor/bootstrap.min.css">
+  <link rel="stylesheet" href="./css/styles.css">
+  <script type="module" src="./js/app.js"></script>
+</head>
+<body>
+  <main class="app" aria-label="Control sensorial IoT">
+    <header class="topbar">
+      <div class="brand">
+        <img src="./assets/favicon.ico" alt="" width="36" height="36">
+        <div><strong>Sensores IoT</strong><span>Práctica 5.2 · Unidad 01</span></div>
+      </div>
+      <div class="connections" aria-label="Estado de conexiones">
+        <div class="connection" title="API en AWS"><i aria-hidden="true"></i><span>API</span><strong id="api-state">Sin verificar</strong></div>
+        <div class="connection" title="WebSocket seguro"><i aria-hidden="true"></i><span>WSS</span><strong id="ws-state">Desconectado</strong></div>
+        <div class="connection" title="Base de datos Amazon RDS"><i aria-hidden="true"></i><span>RDS</span><strong id="rds-state">Sin verificar</strong></div>
+      </div>
+      <button type="button" class="button small" data-dialog="connection">Conexión</button>
+    </header>
+
+    <section class="intro">
+      <div><h1>Control por inclinación</h1><p>Orienta el teléfono para dirigir la máquina de carga.</p></div>
+      <div class="mode" role="group" aria-label="Destino de las órdenes">
+        <button type="button" id="mode-local" aria-pressed="true">Local</button>
+        <button type="button" id="mode-aws" aria-pressed="false">AWS</button>
+      </div>
+    </section>
+
+    <div class="workspace">
+      <section class="instrument" aria-labelledby="instrument-title">
+        <div class="instrument-bar">
+          <h2 id="instrument-title">Orientación</h2>
+          <span id="source-state">Sensores apagados</span>
+        </div>
+        <div class="visual" aria-hidden="true">
+          <div class="crosshair"></div>
+          <div class="compass"><div class="compass-ticks"></div><div class="heading-mark"></div></div>
+          <div class="phone" id="phone">
+            <div class="phone-screen"><span class="phone-speaker"></span><span class="phone-axis"></span><span class="phone-center"></span></div>
+          </div>
+          <div class="view-heading"><span>Rumbo relativo</span><strong id="heading">—</strong></div>
+          <span class="view-axis axis-forward">Delante</span>
+          <span class="view-axis axis-left">Izq.</span>
+          <span class="view-axis axis-right">Der.</span>
+        </div>
+        <div class="measurements">
+          <div class="measure-group">
+            <span>Orientación · grados</span>
+            <dl><div><dt>α</dt><dd id="alpha">—</dd></div><div><dt>β</dt><dd id="beta">—</dd></div><div><dt>γ</dt><dd id="gamma">—</dd></div></dl>
+          </div>
+          <div class="measure-group">
+            <span id="measure-source">Aceleración · m/s²</span>
+            <dl><div><dt>X</dt><dd id="ax">—</dd></div><div><dt>Y</dt><dd id="ay">—</dd></div><div><dt>Z</dt><dd id="az">—</dd></div></dl>
+          </div>
+        </div>
+      </section>
+
+      <section class="controls" aria-labelledby="controls-title">
+        <div class="controls-head">
+          <h2 id="controls-title">Pilotaje</h2>
+          <span class="control-state" id="control-state" data-state="LOCAL">Local</span>
+        </div>
+        <div class="setup">
+          <button type="button" class="button small" id="sensors">Activar sensores</button>
+          <button type="button" class="button small" id="calibrate" disabled>Calibrar</button>
+          <button type="button" class="button small" data-dialog="simulation" id="simulation-button">Simular</button>
+        </div>
+        <div class="feedback">
+          <div class="gesture">
+            <span>Gesto</span><strong id="gesture">Esperando calibración</strong>
+          </div>
+          <div id="notice" role="status">Activa los sensores o usa el simulador local.</div>
+        </div>
+        <div class="drive">
+          <button type="button" class="button hold" id="hold" aria-pressed="false" disabled>Mantén para mover</button>
+          <button type="button" class="button stop" id="stop" aria-keyshortcuts="Escape"><span aria-hidden="true"></span>Detener</button>
+        </div>
+        <div class="mechanisms" role="group" aria-label="Mecanismos táctiles">
+          <button type="button" class="button small" data-aux="boxUp">Subir caja</button>
+          <button type="button" class="button small" data-aux="boxDown">Bajar caja</button>
+          <button type="button" class="button small" data-aux="lights">Luces</button>
+          <button type="button" class="button small" data-aux="sound">Sonido</button>
+        </div>
+        <div class="receipts">
+          <dl>
+            <div><dt>Solicitud</dt><dd id="request">—</dd></div>
+            <div><dt>HTTP</dt><dd id="http">—</dd></div>
+            <div><dt>WSS</dt><dd id="event">—</dd></div>
+          </dl>
+          <button type="button" class="button small text-button" data-dialog="log">Registro</button>
+        </div>
+      </section>
+    </div>
+
+    <footer>
+      <span>Amador Ramírez Jesús Gabriel · 2026</span>
+      <span class="teacher">Soluciones IoT · Víctor Manuel Pinedo Fernández</span>
+      <button type="button" class="text-button" data-dialog="guide">Guía de gestos</button>
+    </footer>
+  </main>
+
+  <dialog id="connection" aria-labelledby="connection-title">
+    <div class="dialog-panel">
+      <header><h2 id="connection-title">Conexión con AWS</h2><button type="button" class="button small" data-close>Cerrar</button></header>
+      <p id="connection-note">Usa la cuenta de comprador de la unidad 1. Deja la ESP desconectada.</p>
+      <form id="login-form" class="form">
+        <label>Correo<input type="email" name="correo" autocomplete="username" required></label>
+        <label>Contraseña<input type="password" name="clave" autocomplete="current-password" required></label>
+        <button class="button primary" id="login" type="submit">Conectar</button>
+      </form>
+      <button class="button" id="logout" type="button" hidden>Cerrar sesión AWS</button>
+      <div id="connection-message" role="status"></div>
+      <a id="pages-link" hidden href="https://bauliere.github.io/practica-5-2-sensores-iot/">Abrir la versión conectada en Pages</a>
+    </div>
+  </dialog>
+
+  <dialog id="simulation" aria-labelledby="simulation-title">
+    <div class="dialog-panel">
+      <header><h2 id="simulation-title">Simulador local</h2><button type="button" class="button small" data-close>Cerrar</button></header>
+      <p>Selecciona una entrada, cierra el panel y mantén el control tras volver a neutral. En escritorio puedes usar flechas, Q/E y U/J con Espacio mantenido.</p>
+      <div class="sim-grid" role="group" aria-label="Postura del simulador">
+        <button class="button small" type="button" data-sim="neutral">Neutral</button>
+        <button class="button small" type="button" data-sim="forward">Avanzar</button>
+        <button class="button small" type="button" data-sim="reverse">Retroceder</button>
+        <button class="button small" type="button" data-sim="left">Izquierda</button>
+        <button class="button small" type="button" data-sim="right">Derecha</button>
+        <button class="button small" type="button" data-sim="yawLeft">Rotar izq.</button>
+        <button class="button small" type="button" data-sim="yawRight">Rotar der.</button>
+        <button class="button small" type="button" data-sim="shakeUp">Sacudir ↑</button>
+        <button class="button small" type="button" data-sim="shakeDown">Sacudir ↓</button>
+      </div>
+      <div id="sim-status" role="status">Selecciona Neutral para calibrar el simulador.</div>
+      <button type="button" class="button primary" id="sim-start">Usar simulador</button>
+    </div>
+  </dialog>
+
+  <dialog id="log" aria-labelledby="log-title">
+    <div class="dialog-panel">
+      <header><h2 id="log-title">Registro</h2><button type="button" class="button small" data-close>Cerrar</button></header>
+      <ol id="log-lines" aria-label="Eventos con hora"></ol>
+      <div class="log-nav" aria-label="Páginas del registro">
+        <button type="button" class="button small" id="log-newer">Más recientes</button>
+        <span id="log-page"></span>
+        <button type="button" class="button small" id="log-older">Más antiguos</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="guide" aria-labelledby="guide-title">
+    <div class="dialog-panel">
+      <header><h2 id="guide-title">Guía de gestos</h2><button type="button" class="button small" data-close>Cerrar</button></header>
+      <ol class="guide-list">
+        <li>Activa los sensores y calibra manteniendo el teléfono en una postura cómoda.</li>
+        <li>Desde neutral, mantén el botón y ladea el teléfono para avanzar, retroceder o girar.</li>
+        <li>Sacude hacia arriba o abajo desde neutral para mover la caja. Suelta para detener.</li>
+        <li>La rotación mueve la brújula. La unidad 1 carece de giro de cabina.</li>
+      </ol>
+      <p>Prueba los movimientos en Local. Con la ESP desconectada, AWS admite DETENER y emite el evento WSS.</p>
+    </div>
+  </dialog>
+</body>
+</html>

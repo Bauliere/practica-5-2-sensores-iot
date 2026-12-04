@@ -1,0 +1,6 @@
+{
+  "name": "practica-5-2-sensores-iot",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test" }
+}

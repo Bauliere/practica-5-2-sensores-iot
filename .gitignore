@@ -1,0 +1,7 @@
+node_modules/
+.vercel/
+.playwright-cli/
+test-results/
+.env
+.env.*
+*.log
