@@ -109,7 +109,7 @@
   <dialog id="connection" aria-labelledby="connection-title">
     <div class="dialog-panel">
       <header><h2 id="connection-title">Conexión con AWS</h2><button type="button" class="button small" data-close>Cerrar</button></header>
-      <p id="connection-note">Usa la cuenta de comprador de la unidad 1. Deja la ESP desconectada.</p>
+      <p id="connection-note">Usa la cuenta de comprador de la unidad 1. Para mover el carrito, la ESP debe aparecer conectada.</p>
       <form id="login-form" class="form">
         <label>Correo<input type="email" name="correo" autocomplete="username" required></label>
         <label>Contraseña<input type="password" name="clave" autocomplete="current-password" required></label>
@@ -162,7 +162,7 @@
         <li>Sacude hacia arriba o abajo desde neutral para mover la caja. Suelta para detener.</li>
         <li>La rotación mueve la brújula. La unidad 1 carece de giro de cabina.</li>
       </ol>
-      <p>Prueba los movimientos en Local. Con la ESP desconectada, AWS admite DETENER y emite el evento WSS.</p>
+      <p>En AWS, abre Monitoreo en CONTROL con la cuenta de comprador y la unidad 1. Los movimientos aceptados aparecen en el historial.</p>
     </div>
   </dialog>
 </body>

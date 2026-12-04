@@ -7,6 +7,7 @@ import { CommandController } from '../js/command-controller.js';
 import { ApiClient } from '../js/api-client.js';
 import { Catalog } from '../js/catalog.js';
 import { SensorManager } from '../js/sensor-manager.js';
+import { attemptConfirmedStop } from '../js/remote-stop.js';
 
 const sample = (at, extra = {}) => ({ at, beta: 35, gamma: 5, alpha: 359, screen: 0, ...extra });
 const idle = { kind: 'idle', neutral: true };
@@ -159,4 +160,18 @@ test('cliente usa id_comando, POST, sesión comprador y canal', async () => {
   assert.deepEqual(JSON.parse(seen.body), { id_comando: 19, origen: 'API' });
   assert.equal(seen.headers.Authorization, 'Bearer c_demo');
   assert.equal(seen.headers['X-IoT-Channel'], 'canal-demo');
+});
+
+test('STOP solo se reafirma si una orden transmitida puede llegar tarde', async () => {
+  let finishMovement;
+  let calls = 0;
+  const sendStop = async () => ++calls;
+  const movement = { settled: false, result: new Promise(resolve => { finishMovement = resolve; }) };
+  const stopped = attemptConfirmedStop(sendStop, movement);
+  assert.equal(calls, 1);
+  finishMovement({ status: 200 });
+  assert.equal(await stopped, 2);
+  assert.equal(await attemptConfirmedStop(sendStop, { settled: true }), 3);
+  assert.equal(await attemptConfirmedStop(sendStop, { settled: false,
+    result: Promise.reject(Object.assign(Error('HTTP 409'), { status: 409 })) }), 4);
 });

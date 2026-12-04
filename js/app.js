@@ -6,6 +6,7 @@ import { SensorManager } from './sensor-manager.js';
 import { recognizeShake, shakeState, verticalAcceleration } from './shake-engine.js';
 import { UI } from './ui.js';
 import { SocketClient } from './ws-client.js';
+import { attemptConfirmedStop } from './remote-stop.js';
 
 const simPostures = Object.freeze({
   neutral: {}, forward: { beta: -32 }, reverse: { beta: 32 },
@@ -25,7 +26,8 @@ class SensorControlApp {
     this.socket = null;
     this.online = false;
     this.device = null;
-    this.lastDevice = null;
+    this.remoteMovement = null;
+    this.reserved = false;
     this.hold = false;
     this.key = '';
     this.simulation = 'neutral';
@@ -54,7 +56,7 @@ class SensorControlApp {
         send: async () => ({ local: true })
       },
       aws: {
-        ready: () => this.source === 'real' && this.online && this.device === false,
+        ready: () => this.canDrive(),
         send: (name, signal) => this.sendAws(name, signal)
       },
       onChange: update => this.report(update)
@@ -195,7 +197,8 @@ class SensorControlApp {
       this.calibration = null;
       this.filtered = sample;
       this.ui.notice(this.source === 'sim' ? 'Simulador calibrado. Mantén Espacio y usa las flechas.'
-        : 'Calibración lista. Desde neutral, mantén el control para mover.');
+        : 'Calibración lista. ' + (this.controller.mode === 'aws'
+          ? this.driveMessage() : 'Desde neutral, mantén el control para mover.'));
       this.ui.addLog('Posición neutral calibrada.');
     } else if (samples.length > 6 && sample.at - samples[0].at > tuning.calibrationMs * 1.5) {
       samples.shift();
@@ -289,24 +292,27 @@ class SensorControlApp {
     this.ui.source(source, physical, fresh(this.orientation, now));
     this.ui.values(fresh(this.orientation, now) ? this.orientation : null, relative, motionFresh ? this.motion : null);
     this.ui.gesture(gesture);
-    this.ui.byId('hold').disabled = !relative || this.controller.mode !== 'local';
+    const available = Boolean(relative) && (this.controller.mode === 'local' || this.canDrive());
+    this.ui.byId('hold').disabled = !available;
     for (const button of document.querySelectorAll('[data-aux]'))
-      button.disabled = !relative || this.controller.mode !== 'local';
+      button.disabled = !available;
   }
 
   startHold() {
-    if (this.controller.mode !== 'local' || !this.neutral) return;
+    if (!fresh(this.orientation, performance.now()) || !this.neutral) return;
+    if (this.controller.mode === 'aws' && !this.canDrive()) return;
     this.hold = this.controller.arm(performance.now());
     if (this.hold) this.ui.notice('Habilitado. Inclina o sacude el teléfono.');
   }
 
   touchAux(name) {
-    if (this.controller.mode !== 'local') return;
+    if (!fresh(this.orientation, performance.now()) || !this.neutral) return;
+    if (this.controller.mode === 'aws' && !this.canDrive()) return;
     const now = performance.now();
     if (!this.controller.armed && !this.controller.arm(now)) return;
     if (!this.controller.pulse(name, now)) return;
-    // Un toque ejecuta un pulso local completo incluso sin el botón mantenido.
-    this.ui.notice(labels[name] + ' · pulso local de 500 ms.');
+    // El botón táctil tiene un pulso definido y requiere una postura neutral.
+    this.ui.notice(labels[name] + ' · pulso de 500 ms.');
   }
 
   release(reason) {
@@ -370,14 +376,31 @@ class SensorControlApp {
   }
 
   changeMode(mode) {
-    if (mode === 'aws' && (!this.apiAllowed || !this.online || this.device !== false || !this.api.catalog)) {
+    if (mode === 'aws' && !this.haveChannel()) {
       this.ui.open('connection');
       return;
     }
     this.release('Cambio de modo');
     this.controller.setMode(mode);
     this.ui.notice(mode === 'local' ? 'Modo local. Los movimientos se simulan aquí.'
-      : 'Con la ESP desconectada, puedes comprobar DETENER y su evento WSS.');
+      : this.driveMessage());
+  }
+
+  haveChannel() {
+    return Boolean(this.apiAllowed && this.online && this.api.channel && this.api.catalog
+      && this.api.expires > Date.now());
+  }
+
+  canDrive() {
+    return this.haveChannel() && this.source === 'real' && this.device === true && !this.reserved;
+  }
+
+  driveMessage() {
+    if (this.device !== true) return 'ESP desconectada. AWS solo admite Detener.';
+    if (this.reserved) return 'La unidad tiene una reserva de invitado activa.';
+    if (this.source !== 'real') return 'Activa los sensores del teléfono para mover la unidad.';
+    if (!this.neutral) return 'Pulsa Calibrar con el teléfono quieto.';
+    return 'Listo. Desde neutral, mantén el control para mover.';
   }
 
   connectionMessage(message) { this.ui.byId('connection-message').textContent = message; }
@@ -421,6 +444,7 @@ class SensorControlApp {
     this.online = status === 'connected';
     if (!this.online) {
       this.device = null;
+      this.reserved = false;
       this.api.channel = '';
       if (this.controller.mode === 'aws') {
         this.release('Se perdió WSS');
@@ -437,16 +461,19 @@ class SensorControlApp {
     if (event.tipo === 'canal_control' && /^[A-Za-z0-9_-]{24}$/.test(event.canal ?? '')) {
       this.api.channel = event.canal;
       this.device = typeof event.dispositivo === 'boolean' ? event.dispositivo : null;
-      this.lastDevice = this.device;
-      this.connectionMessage(this.device === false ? 'Sesión lista. La ESP figura desconectada.'
-        : 'Desconecta la ESP para realizar esta práctica.');
+      this.reserved = event.reserva_invitado === true;
+      this.connectionMessage('Sesión lista. ' + this.driveMessage());
       this.ui.event('Canal de unidad 1');
       return;
     }
     if (event.tipo === 'dispositivo' && typeof event.conectado === 'boolean') {
-      this.lastDevice = this.device = event.conectado;
-      if (this.device && this.controller.mode === 'aws') this.changeMode('local');
-      this.connectionMessage(this.device ? 'Se detectó la ESP. El envío queda bloqueado.' : 'ESP desconectada.');
+      this.device = event.conectado;
+      this.updateAvailability();
+      return;
+    }
+    if (event.tipo === 'reserva_invitado' && typeof event.activa === 'boolean') {
+      this.reserved = event.activa;
+      this.updateAvailability();
       return;
     }
     if (event.tipo === 'estado_inicial') {
@@ -456,17 +483,41 @@ class SensorControlApp {
     if (event.tipo !== 'movimiento_individual') return;
     const match = this.lastMatch && event.id_comando === this.lastMatch.id && event.codigo === this.lastMatch.code
       && event.origen === 'API' && Math.abs(Date.parse(event.timestamp) - this.lastMatch.time) <= 9000;
+    if (match) this.lastMatch = null;
     const name = labels[event.comando] ?? 'Movimiento';
     this.ui.event(name + (match ? ' · coincide' : ' · recibido'));
   }
 
+  updateAvailability() {
+    const message = this.driveMessage();
+    if (this.controller.mode === 'aws') {
+      if (!this.canDrive()) this.release(message);
+      this.ui.notice(message);
+    }
+    this.connectionMessage(message);
+  }
+
   sendAws(name, signal) {
-    if (name !== commands.stop) throw Object.assign(Error('Prueba este movimiento en Local. AWS requiere una ESP conectada.'), { prevented: true });
-    if (!this.api.catalog || this.lastDevice !== false || navigator.onLine === false)
-      throw Error('Sin confirmación de DETENER. Comprueba la red y que la ESP esté desconectada.');
-    const stop = this.api.catalog.all().find(row => row.nombre === commands.stop);
-    this.lastMatch = { id: stop.id_comando, code: stop.codigo, time: Date.now() };
-    return this.api.send(name, signal);
+    if (name !== commands.stop && (!this.canDrive() || signal?.aborted))
+      throw Object.assign(Error('Movimiento bloqueado. ' + this.driveMessage()), { prevented: true });
+    if (!this.api.catalog || this.api.expires <= Date.now() || navigator.onLine === false)
+      throw Error('AWS no confirmó la solicitud. Comprueba la red y la sesión.');
+    const command = this.api.catalog.all().find(row => row.nombre === name);
+    if (!command) throw Object.assign(Error('La unidad carece de este comando activo.'), { prevented: true });
+    const send = () => {
+      this.lastMatch = { id: command.id_comando, code: command.codigo, time: Date.now() };
+      return this.api.send(name);
+    };
+    if (name === commands.stop) return attemptConfirmedStop(send, this.remoteMovement);
+    // Deja terminar el POST transmitido. Abortar el cliente no revierte una orden en AWS.
+    const movement = { result: send(), settled: false };
+    this.remoteMovement = movement;
+    const finish = () => {
+      movement.settled = true;
+      if (this.remoteMovement === movement) this.remoteMovement = null;
+    };
+    movement.result.then(finish, finish);
+    return movement.result;
   }
 
   async disconnect(message = 'Sesión cerrada.') {
@@ -477,7 +528,8 @@ class SensorControlApp {
     this.session = null;
     this.socket?.stop();
     this.socket = null;
-    this.device = this.lastDevice = null;
+    this.device = null;
+    this.reserved = false;
     await this.api.logout().catch(() => {});
     this.ui.byId('login-form').hidden = false;
     this.ui.byId('logout').hidden = true;

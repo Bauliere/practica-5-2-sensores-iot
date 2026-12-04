@@ -2,7 +2,10 @@ export const apiBase = 'https://vehiculo-iot.34-225-114-88.sslip.io';
 export const vehicleId = 1;
 export const wsUrl = apiBase.replace('https:', 'wss:') + '/ws/vehiculos/' + vehicleId;
 export const pagesUrl = 'https://bauliere.github.io/practica-5-2-sensores-iot/';
-export const origins = new Set(['https://bauliere.github.io', 'http://127.0.0.1:5500', 'http://localhost:5500']);
+export const vercelUrl = 'https://practica-5-2-sensores-iot-bauliere.vercel.app/';
+export const origins = new Set([
+  new URL(pagesUrl).origin, new URL(vercelUrl).origin, 'http://127.0.0.1:5500', 'http://localhost:5500'
+]);
 
 export const tuning = Object.freeze({
   tiltEnter: 20, tiltExit: 13,

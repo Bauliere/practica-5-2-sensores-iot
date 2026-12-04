@@ -3,6 +3,7 @@
 Control virtual de la máquina de carga mediante inclinación y sacudidas del teléfono. Aplicación independiente de CONTROL y de la práctica 5.1. Amador Ramírez Jesús Gabriel · Soluciones IoT · Víctor Manuel Pinedo Fernández · 2026.
 
 - [GitHub Pages](https://bauliere.github.io/practica-5-2-sensores-iot/)
+- [Vercel](https://practica-5-2-sensores-iot-bauliere.vercel.app/)
 - [Repositorio](https://github.com/Bauliere/practica-5-2-sensores-iot)
 - [Swagger de la API](https://vehiculo-iot.34-225-114-88.sslip.io/docs)
 
@@ -31,7 +32,11 @@ Las sacudidas usan aceleración lineal en m/s² proyectada al eje vertical del m
 
 ## AWS y observador WSS
 
-La práctica usa la API 4.3 y deja la ESP desconectada. El contrato de AWS requiere un dispositivo conectado para aceptar comandos distintos de DETENER. **Practica los ocho movimientos en Local y valida DETENER por AWS.** La copia de Vercel funciona en modo local porque el origen nuevo queda fuera de la lista CORS/WSS de AWS.
+Para la validación escolar con la ESP desconectada, practica los ocho movimientos en Local y valida DETENER por AWS. Para usar el carrito en vivo, conecta la ESP de la unidad 1. AWS exige que esté en línea para aceptar cualquier otro movimiento. La página habilita **Mantén para mover** en AWS con un teléfono calibrado, un canal de comprador vigente y ninguna reserva de invitado activa.
+
+Para observar la prueba, abre [CONTROL → Monitoreo](https://bauliere.github.io/vehiculo_Iot/) en otra pantalla, entra como comprador y selecciona la unidad 1. Abre esta práctica en el teléfono, inicia otra sesión con la misma cuenta y elige **AWS**. Desde neutral, mantén **Mantén para mover** e inclina el teléfono. El historial de CONTROL recibe los movimientos que AWS acepta. Si la ESP se desconecta o WSS se pierde, el control se desarma y requiere habilitación manual.
+
+GitHub Pages y la URL estable de Vercel se usan como orígenes de REST y WSS. Los dominios de vistas previas de Vercel requieren su propia autorización.
 
 | Operación | Contrato |
 | --- | --- |
@@ -41,7 +46,7 @@ La práctica usa la API 4.3 y deja la ESP desconectada. El contrato de AWS requi
 | Movimiento | `POST /vehiculos/1/movimientos` con Bearer, `X-IoT-Channel` y `{"id_comando": 9, "origen": "API"}` para DETENER. La aplicación obtiene el ID del catálogo |
 | Evento | `wss://vehiculo-iot.34-225-114-88.sslip.io/ws/vehiculos/1`, subprotocolos `iot.v1, auth.<token>`. La conexión inicial emite `estado_inicial` y `canal_control`. El movimiento emite `movimiento_individual` |
 
-En Pages, abre **Conexión**, inicia sesión como comprador de la unidad 1, confirma que la ESP figura desconectada y selecciona **AWS → Detener**. Comprueba **HTTP 200** y **Detener · coincide**. Para Postman, crea una solicitud WebSocket a la URL anterior, añade `Origin: https://bauliere.github.io` y `Sec-WebSocket-Protocol: iot.v1, auth.<token>`. Obtén un token temporal de comprador con el POST de sesión. Conecta antes de pulsar Detener y compara hora, tipo, unidad, ID y código. El evento confirma el registro del servidor. El servidor puede responder 401 por sesión vencida, 403 por permisos, 409 por falta de dispositivo, 422 por JSON inválido o 503 por indisponibilidad.
+Para probar DETENER en AWS, abre **Conexión**, inicia sesión como comprador de la unidad 1 y elige **AWS → Detener**. Comprueba **HTTP 200** y **Detener · coincide**. Para Postman, crea una solicitud WebSocket a la URL anterior, añade `Origin: https://bauliere.github.io` y `Sec-WebSocket-Protocol: iot.v1, auth.<token>`. Obtén un token temporal de comprador con el POST de sesión. Conecta antes de pulsar Detener y compara hora, tipo, unidad, ID y código. El evento confirma el registro del servidor. El servidor puede responder 401 por sesión vencida, 403 por permisos, 409 por falta de dispositivo o por otra pestaña con el mando, 422 por JSON inválido o 503 por indisponibilidad.
 
 ## Código y verificación
 
